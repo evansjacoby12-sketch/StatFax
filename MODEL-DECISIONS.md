@@ -47,6 +47,26 @@ change; do not reintroduce an untracked post-process adjustment.
 - Barrel Ready is cut from the parlay combo strategies menu due to low historical cashing performance (11.11% leg hit rate) caused by the lack of a matchup gate. The `BARREL READY` badge remains active as a display-only/advisory form signal.
 - Hot Hand require gate is optimized and retuned to `HEAT >= 74` (originally `>= 58`) based on a 30-day parameter sweep, raising its leg accuracy from 22.00% to 26.19% and parlay cashing rate from 6.67% to 11.43% (+71.3% relative lift).
 
+### HR engine forward audit — 2026-12-24
+
+**Scope.** MLB HR generation (rule score + v2 probability pipeline), offline audit of the reconciled 35-day log (2026-07-10 … 2026-08-15; 8,264 predictions; 922 HR; base 11.16%; latest exact-version forward health: 8 dates, 1,926 rows, Brier 0.0956 vs 0.0965 baseline, AUC 0.5846).
+
+**Blast nudge stays disabled.** The 2026-06-29 re-check is now executed on forward, game-time logged blast (`feat.blast`, identical to the production nudge input; 6,698 bats, 81.1% coverage, 2026-07-16 … 2026-08-15):
+- lab:blast within-grade — PRIME +2.7pts (z 0.9) · STRONG +0.6 (z 0.5) · LEAN +0.9 (z 0.7) · SKIP +2.2 (z 1.5) — well short of the widening gate (PRIME z ≥ 2) and faded from the 22-day proxy baseline (PRIME +6.9pts/z 1.9, SKIP +5.2/z 2.8).
+- lab:blast-model — Brier 0.0981 → 0.0979 (−0.0001) · LogLoss 0.3454 → 0.3448 (−0.0007) · AUC 0.5819 → 0.5892 (+0.0074); weight +0.055 (proxy: +0.15).
+- Decision: `BLAST_MAX_DELTA` stays 0. Do not re-enable the ±4 nudge or widen to ±6. The season proxy oversold it. Logged-blast wiring is in place (blast-audit/blast-model prefer `feat.blast`; Savant proxy kept as fallback) for the next window; re-check ~2 weeks out from here.
+
+**Not promoted (gates not met):**
+- SHALLOW/RICH stacker blends — walk-forward held-out Brier: RULE 0.0972 < RICH 0.0980 < SHALLOW 0.0980; gate `RICH holdout Brier < RULE Brier` fails. Not promoted.
+- LogReg on production feature vector (train-logreg) — time split: Brier 0.1010, LogLoss 0.3601, AUC 0.5288 vs rule 0.0982 / 0.3459 / 0.5750. Not promoted.
+- EXPERIMENTAL_ML_RANK feature-rank blend — stays off (`quarantined-postgame-feature-leak`; featModel fails the same held-out gate).
+- Matchup (phr9) layered onto score — Brier 0.0958 vs 0.0957, LogLoss 0.3394 vs 0.3391, AUC 0.5786 vs 0.5800. Not up-weighted.
+- POWER READY gates (CEIL≥70 · MS≥70 · FORM≥60) — retuned 2026-08-24 and graduated; sweep shows CEIL≥85 marginally better hit rate (21.2% vs 20.9%) but cuts coverage 62% (n=258 → n=99) for +0.3pt. Sweep is stale-relative now; gates unchanged.
+- `due`/`cold` signal shape: `due` was already zeroed (2026-06 falsification) and `cold` penalty remains production (within-grade SKIP −3.3pts; univariate 8.7% vs 11.4%). No change.
+
+**Calibration status.** Exact current-version rows (9 dates / 2,196 rows) are below the exact-gate (2,500 rows / 10 dates), so calibration uses `clean-prior-generation-bridge` (5,147 rows / 21 dates). Exact current-version calibration takes over automatically as the window grows. Forward Brier 0.0956 vs baseline 0.0965 with reliability bins slightly under-predicted 10–15% (0.1187 pred vs 0.131 obs) and over-predicted 15–20% (0.1604 pred vs 0.1308 obs).
+
+
 ### Parlay Combo Optimizations — 2026-08-26
 
 - Core Pair strategy was modified to consume exposure caps (`maxPerBat` and `globalMaxPerBat`) so that subsequent strategies diversify away from Core legs.
