@@ -81,7 +81,7 @@ const SHORTLISTS = [
   { label: 'POWER READY (beta) (exact board signal)', pred: b => b.powerReady === true },
   { label: 'BARREL READY (beta) (exact board signal)', pred: b => b.barrelReady === true },
   { label: 'CEIL ≥ 65',                          pred: b => b.ceil >= 65 },
-  { label: 'CEIL ≥ 70 + FORM ≥ 60',              pred: b => b.ceil >= 70 && b.form >= 60 },
+  { label: 'POWER READY gates (no sample)',      pred: b => b.ceil >= 70 && b.ms >= 70 && b.form >= 60 },
   { label: 'CEIL ≥ 75 + Matchup ≥ 60 (Elite)',   pred: b => b.ceil >= 75 && b.ms >= 60 },
   { label: 'CEIL ≥ 75 + Matchup ≥ 60 + FORM ≥ 35', pred: b => b.ceil >= 75 && b.ms >= 60 && b.form >= 35 },
 ];
@@ -99,8 +99,10 @@ for (const s of SHORTLISTS) {
 // Grid-search the POWER READY gates against real outcomes so the cutoffs are
 // DATA-CHOSEN, not borrowed from Barrel Lab. Ranks combos by hit-rate subject to
 // a coverage floor (a 40%-hit shortlist that fires on 3 bats is noise, not an
-// edge). The current board gates are CEIL≥75 · Matchup≥60 · FORM≥35 — this shows
-// whether that's the sweet spot or whether the line should move.
+// edge). The current board gates are CEIL≥70 · Matchup≥70 · FORM≥60 plus the
+// sample gate in ui/src/lib/powerReady.js (instrumented 2026-07-10; retuned
+// 2026-08-24). This sweep shows whether that's the sweet spot or whether the
+// line should move.
 const MIN_COVER = 40;   // a shortlist must fire on this many reconciled bats to count
 const CEIL_GRID = [70, 75, 80, 85];
 const MS_GRID   = [55, 60, 65, 70];
@@ -117,10 +119,10 @@ if (!combos.length) {
   console.log(`  (no combo clears the ${MIN_COVER}-bat coverage floor yet)`);
 } else {
   for (const x of combos.slice(0, 8)) {
-    const cur = x.c === 75 && x.m === 60 && x.fm === 35 ? '  ← current board gates' : '';
+    const cur = x.c === 70 && x.m === 70 && x.fm === 60 ? '  ← current board gates' : '';
     console.log(`  CEIL≥${x.c} · MS≥${x.m} · FORM≥${x.fm}   ${x.hit.toFixed(1)}%  (n=${x.n}, ${lift(x.hit)})${cur}`);
   }
-  const cur = combos.find(x => x.c === 75 && x.m === 60 && x.fm === 35);
+  const cur = combos.find(x => x.c === 70 && x.m === 70 && x.fm === 60);
   const best = combos[0];
   if (cur) console.log(`\n  current gates rank #${combos.indexOf(cur) + 1}/${combos.length} · ${cur.hit.toFixed(1)}% on ${cur.n} bats`);
   console.log(`  best-by-hit-rate: CEIL≥${best.c} · MS≥${best.m} · FORM≥${best.fm} → ${best.hit.toFixed(1)}% (n=${best.n})`);
