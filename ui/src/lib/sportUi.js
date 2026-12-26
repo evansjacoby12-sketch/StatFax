@@ -19,6 +19,9 @@ export const SPORT_UI = Object.freeze({
   nfl: Object.freeze({
     id: 'nfl',
     label: 'NFL',
+    // Disable NFL for the current MLB-focused season. Set `true` (or remove the
+    // line) next season to re-enable the switcher + pipeline without other changes.
+    enabled: false,
     primaryViews: [
       { id: 'signals', label: 'Signals', icon: 'Zap' },
       { id: 'bet-lab', label: 'Bet Lab', icon: 'Beaker' },
@@ -49,4 +52,10 @@ export const SPORT_UI = Object.freeze({
   }),
 })
 
-export const sportUi = (sport) => SPORT_UI[sport] || SPORT_UI.nba
+// Honor the `enabled` flag (defaults to enabled when not set) and always fall
+// back to the MLB surface — the default UI — never to a disabled sport.
+export const sportUi = (sport) => {
+  const ui = SPORT_UI[sport]
+  if (ui && ui.enabled !== false) return ui
+  return SPORT_UI.mlb
+}

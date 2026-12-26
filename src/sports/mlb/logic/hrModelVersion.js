@@ -6,6 +6,6 @@
  * Historical evaluation must compare like with like; these values are frozen
  * onto every pregame prediction record.
  */
-export const HR_MODEL_VERSION = 2;
+export const HR_MODEL_VERSION = 3;
 export const HR_PROBABILITY_PIPELINE_VERSION = 2;
 export const HR_PROBABILITY_TELEMETRY_VERSION = 1;

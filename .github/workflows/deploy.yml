@@ -295,6 +295,7 @@ jobs:
       # scheduled slate run can append pre-tip evidence and avoid repeated
       # paid odds pulls inside the configured refresh window.
       - name: Restore NBA first-basket state
+        if: ${{ vars.NBA_ENABLED }}
         env:
           AWS_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -317,6 +318,7 @@ jobs:
           aws s3 cp "s3://$R2_BUCKET/nba/feature-cache.json" "dist/nba/feature-cache.json" --endpoint-url "$ENDPOINT" 2>/dev/null || true
 
       - name: Generate NBA slate
+        if: ${{ vars.NBA_ENABLED }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDS_REFRESH_MINUTES: ${{ vars.ODDS_REFRESH_MINUTES || '1440' }}

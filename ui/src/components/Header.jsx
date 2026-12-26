@@ -4,6 +4,7 @@ import Icon from './Icon.jsx'
 import { timeAgo, pct } from '../lib/format.js'
 import { GRADE_ORDER, gradeColor } from '../lib/badges.js'
 import { hexA } from './atoms.jsx'
+import { SPORT_UI } from '../lib/sportUi.js'
 
 // "First pitch in 38m" — live countdown to the next scheduled game. Hidden
 // once something is live (the board carries the LIVE story from there) or
@@ -105,39 +106,33 @@ function TipOffCountdown({ games = [] }) {
   )
 }
 
-function SportSwitcher({ sport = 'nba', onChange }) {
+function SportSwitcher({ sport = 'mlb', onChange }) {
+  // NFL is disabled this season (see SPORT_UI.nfl.enabled) — hide its switcher
+  // button. Re-enabling requires only flipping that flag back.
+  const nflEnabled = SPORT_UI.nfl.enabled !== false
   return (
     <div className="sport-switcher" role="group" aria-label="Sport">
+      {nflEnabled && (
+        <button
+          type="button"
+          className={`sport-option ${sport === 'nfl' ? 'active' : ''}`}
+          aria-pressed={sport === 'nfl'}
+          onClick={() => onChange?.('nfl')}
+          title="NFL touchdown scorer board"
+        >
+          <Icon name="Shield" size={13} />
+          <span>NFL</span>
+        </button>
+      )}
       <button
         type="button"
-        className={`sport-option ${sport === 'nba' ? 'active' : ''}`}
-        aria-pressed={sport === 'nba'}
-        onClick={() => onChange?.('nba')}
-        title="NBA First Basket board"
-      >
-        <Icon name="Activity" size={13} />
-        <span>NBA</span>
-      </button>
-      <button
-        type="button"
-        className={`sport-option ${sport === 'nfl' ? 'active' : ''}`}
-        aria-pressed={sport === 'nfl'}
-        onClick={() => onChange?.('nfl')}
-        title="NFL touchdown scorer board"
-      >
-        <Icon name="Shield" size={13} />
-        <span>NFL</span>
-      </button>
-      <button
-        type="button"
-        className={`sport-option ${sport === 'mlb' ? 'active' : ''} is-offseason`}
+        className={`sport-option ${sport === 'mlb' ? 'active' : ''}`}
         aria-pressed={sport === 'mlb'}
         onClick={() => onChange?.('mlb')}
-        title="MLB model board (Season Over · Offseason)"
+        title="MLB model board"
       >
         <Icon name="CircleDot" size={13} />
         <span>MLB</span>
-        <span className="sport-tag-offseason">OFF</span>
       </button>
     </div>
   )

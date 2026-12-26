@@ -56,6 +56,17 @@ function runSlate(reason) {
   console.log(`[serve] slate refresh (${reason})…`)
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'fetch-slate.mjs')], { cwd: ROOT, stdio: 'inherit' })
   child.on('exit', (code) => {
+    // NFL engine is disabled this season — OFF by default. Re-enable next
+    // season by setting NFL=1 in the environment (no code change needed). When
+    // disabled, the MLB pipeline alone is authoritative for /api/status.
+    const nflEnabled = process.env.NFL === '1'
+    if (!nflEnabled) {
+      refreshing = false
+      lastRun = Date.now()
+      lastOk = code === 0
+      console.log(`[serve] pipelines ${lastOk ? 'ok' : `FAILED (mlb=${code})`} in ${((Date.now() - t0) / 1000).toFixed(0)}s (NFL disabled — NFL=1 to enable)`)
+      return
+    }
     const nfl = spawn(process.execPath, [path.join(ROOT, 'server', 'sports', 'nfl', 'fetch-nfl-slate.mjs')], { cwd: ROOT, stdio: 'inherit' })
     nfl.on('exit', (nflCode) => {
       refreshing = false

@@ -21,7 +21,7 @@ function dayRows(day, count = 120) {
       dataTrusted: true,
       featureCapture: 'pregame-freeze',
       featureGeneration: 3,
-      hrModelVersion: 2,
+      hrModelVersion: 3,
       probabilityPipelineVersion: 2,
       publishedHRProbability: homered ? 0.20 : 0.10,
     };

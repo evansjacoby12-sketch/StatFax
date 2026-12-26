@@ -92,6 +92,15 @@ function initialFilters() {
   }
 }
 
+// Map any chosen sport to a currently-enabled one. MLB is the default/only
+// surface this season; NFL is disabled (see SPORT_UI.nfl.enabled) and the NBA
+// board stays hidden. Re-enabling NFL requires only flipping that flag.
+function normalizeSport(next) {
+  if (next === 'nba') return 'mlb' // NBA board is hidden; never land on it
+  if (next === 'nfl' && SPORT_UI.nfl.enabled === false) return 'mlb'
+  return next
+}
+
 export default function App() {
   // Stale-return reset: if the app was last open > STALE_RESET_MS ago (closed /
   // backgrounded, not just idle), open fresh on the Board with default filters
@@ -136,9 +145,10 @@ export default function App() {
   const [liveUpdates, setLiveUpdates] = useState(() => store.load('liveUpdates', store.load('liveScores', true)))
   const autoRefresh = liveUpdates
   const [sport, setSport] = useState(() => {
-    const s = store.load('sport', 'nba')
-    if (s === 'mlb') return 'nba' // MLB season is over
-    return ['nfl', 'nba'].includes(s) ? s : 'nba'
+    const s = store.load('sport', 'mlb')
+    // Never restore a disabled sport (e.g. a persisted 'nfl' from before the
+    // NFL was switched off). MLB is the default surface.
+    return ['nfl', 'mlb', 'nba'].includes(s) ? normalizeSport(s) : 'mlb'
   })
   const [nflSnapshot, setNflSnapshot] = useState(null)
   const [nflRefreshing, setNflRefreshing] = useState(false)
@@ -629,7 +639,7 @@ export default function App() {
           <div className="topbar" ref={topbarRef}>
             <Header
               sport="nba"
-              onSportChange={(next) => setSport(next)}
+              onSportChange={(next) => setSport(normalizeSport(next))}
               meta={{ label: nbaData?.meta?.label || 'NBA First Basket', modelMetrics: null, generatedAt: nbaData?.generatedAt || null, sourceMode: nbaData?.source?.mode || 'demo', oddsStatus: 'ok' }}
               counts={{ games: nbaData?.meta?.games || 0, total: nbaPlayers.length, shown: nbaPlayers.length }}
               onRefresh={refreshNBA}
@@ -675,7 +685,7 @@ export default function App() {
           <div className="topbar" ref={topbarRef}>
             <Header
               sport="nfl"
-              onSportChange={(next) => setSport(next)}
+              onSportChange={(next) => setSport(normalizeSport(next))}
               meta={{ week: nflData?.meta?.week || 'NFL', modelMetrics: null, generatedAt: nflData?.generatedAt || null, sourceMode: nflData?.source?.mode || 'demo', oddsStatus: nflData?.source?.providers?.odds || null }}
               counts={{ games: nflData?.meta?.games || 0, total: nflPlayers.length, shown: nflPlayers.length }}
               onRefresh={refreshNFL}
@@ -739,7 +749,7 @@ export default function App() {
       <div className="topbar" ref={topbarRef}>
         <Header
           sport="mlb"
-          onSportChange={(next) => setSport(next)}
+          onSportChange={(next) => setSport(normalizeSport(next))}
           meta={data.meta}
           counts={{
             games: data.games.length,

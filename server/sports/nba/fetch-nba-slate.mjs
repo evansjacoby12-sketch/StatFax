@@ -110,7 +110,7 @@ export async function fetchNBASlate({ outPath = OUTPUT_PATH } = {}) {
       console.log(`[fetch-nba-slate] Current player stats: ${[...playerStatsById.values()].filter(Boolean).length}/${playerIds.length}; team context: ${Object.keys(teamStatsByTeam).length}/${teamEntries.length}`);
       console.log(`[fetch-nba-slate] Scoring first-basket projections with official lineups where available...`);
       const liveSnap = buildLiveNBASnapshot(scoreboard, {
-        gameSummaries,
+        gameSummaries: summaries,
         marketOddsByGame: market.games,
         marketStatus: market,
         playerStatsById,

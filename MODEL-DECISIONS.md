@@ -34,6 +34,26 @@ Authority: `src/sports/mlb/logic/ProbabilityEngine.js`, with the production pipe
 - Known deterministic data-health warnings are attached before canonical combo construction. A warned batter cannot enter automatic HR combos; missing evidence never becomes a neutral prior silently.
 - Rollback: restore model/pipeline version 1, restore the prior grade calibration and sim-resolution weight, and switch the UI back only with the matching version-1 historical population. Keep the v2 telemetry fields so evidence is not discarded.
 
+### Cold deep-slump tail penalty — 2026-12-26 (HR model v3)
+
+- Cold Batter is concentrated only at the bottom grade tier, so it is deepened **only at the deep-slump tail, not across the whole curve**. Mild and moderate slumps keep the exact v2 penalty spirit (unchanged `5 + min(depth, 0.65)·13` band, old ceiling 18).
+- Evidence: in the 2026-07-17→2026-08-15 cold audit (35 days, 8,264 reconciled bats, base HR rate 11.2%), a cold batter within the SKIP grade hit 5.6% vs 8.3% for SKIP grademates (−2.8 to −3.3 pts, n=287–326). No analogous within-PRIME/STRONG/LEAN deficit, so the drag is real only where grading is already pessimistic.
+- Formula: `penalty = min(24, round(5 + min(depth,0.65)·13 + (depth>0.65 ? (depth−0.65)·18 : 0)))`. Mapping: depth 0.5→12, 0.65→13 (both unchanged), 0.8→16 (was 15), 1.0→20 (was 18). Tiers unchanged; `batterScore` subtracts the penalty (−5…−20 typically, capped −24).
+- Feature-model check: a fitted logistic-regression on the lab feature set was **not** adopted — rule AUC 0.575 vs linear-model AUC 0.529 on the same reconciled sample, so the rule dominates and no learned-feature path ships.
+- Scope: published HR probability (`hrProbability`) is unchanged — the penalty feeds the rank score/grade only, so `probabilityPipelineVersion` stays 2; only `hrModelVersion` moves to 3. Mild/moderate cold and the hot/hit penalty paths are untouched. New focused unit test: `test/coldBatPenalty.test.mjs`.
+- Rollback: restore `HR_MODEL_VERSION` to 2 (old `5 + min(depth,0.65)·13`, cap 18) and delete the tail ramp; published probability requires no change.
+
+### Barrel Ready reconsidered for scoring - rejected - 2026-12-26
+
+- Question: the 2026-07-17 to 2026-08-15 within-grade audit showed `barrelReady` lifting STRONG by about +3.1 pts (n463) and PRIME by about +2.1 pts (n324), the strongest clean-looking edge of any un-weighted candidate. Because `barrelReady` requires `form >= 60`, it correlates with `hot`; the test was whether the edge survives controlling for hot before any score contribution.
+- Decisive joint test on the same 8,264-bat corpus (top-tier barrelReady holders n787, of which 46.6% also `hot`, 57.2% also `barrelKing`):
+  - PRIME incremental `barrelReady&!hot` vs `!barrelReady&!hot`: **+2.8 pts, z=0.51** (n99 vs n65).
+  - STRONG incremental: **+1.9 pts, z=0.94** (n321 vs n1459) - the headline +3.1 collapsed.
+  - LEAN incremental: **-1.9 pts, z=-0.52** (n60 vs n1811); SKIP: -0.1 pts (z=-0.03).
+- Verdict: the within-grade edge was hot-selection wearing a `barrelReady` hat; holding `hot` constant leaves no statistically distinguishable independent effect, and it goes negative in lower tiers. This corroborates the 2026-08-24 cut (11.11% combo leg rate, no matchup gate). **`barrelReady` stays display-only/advisory; it is not added to the engine activeBadgeKeys and carries zero score or probability weight.** No version change; no calibration multiplier added.
+- Scope check completed alongside: `hot` (1.69), `homeEdge` (1.29), the home/away asymmetric tiers, and `bullpenLegend` remain the shipped scored badges; `cold` remains the deep-tail penalty. `barrelKing`, `powerReady`, `zoneMaster`, `launchPad`, and `due` all remain not-scored.
+- Rollback: none required - no production path changed.
+
 AI-HR production overlay v1 was retired on 2026-08-02. Published HR probability
 now stops after the deterministic simulation, calibration, resilience, and
 documented statistical overlays. Tavily/OpenAI research, shadow ledgers, and
@@ -178,7 +198,13 @@ Authority: `server/sports/nfl/fetch-nfl-slate.mjs`, `server/sports/nfl/preseason
   - Supports explicit `side: 'over' | 'under'` evaluation across continuous yardage and discrete reception props.
   - Under probability is strictly complementary ($P_{\text{under}} = 1 - P_{\text{over}}$), evaluated against devigged bookmaker under lines or standard -110 benchmark hold.
   - Prop settlement (`getNFLPropSettlement` & `settleNFLLeg`) resolves real-world game statistics against posted lines into `won`, `lost`, `live`, `push`, and `void` states.
+- **TD calibration audit (2026-12-26):** Re-audited TD probability calibration against the n=15136 walk-forward `backtest.json`. In-range bucket calibration maps predicted to observed exactly and is sound, so no calibration-code change is shipped. The live anytime gap (published 0.165 vs. observed 0.129, n=85) is within statistical noise (combined anytime+first-TD n=170, z≈−1.1, p≈0.27) and is not actionable. The raw anytime estimator runs hot in every bucket (observed/predicted ≈ 0.60–0.82), but that drift is already corrected per-bucket, so it is not a live-score defect at present; revisiting the anytime estimator prior would be the lever if a growing prospective sample later confirms persistent drift. Inputs ≥0.6 are only 0.45% of forecasts (68/15136) and the `[0.7–0.8]` bucket has n=1 with a 0.000 hit rate, so it is correctly excluded by the samples≥25 gate; the upper tail above the highest reliable anchor (~0.64) is deliberately retained on the interior calibration path via the existing shrink/floor and is immaterial to aggregate calibration. No model version change.
 - Rollback: switch `ScoringEngine.js` back to flat logistic curves and simple grade bands, remove preseason role application in `fetch-nfl-slate.mjs`, remove referee crew multipliers, and revert the snapshot model version.
+- **NFL surface disabled (MLB-only season)** — The NFL engine is OFF by default for the current season and the app is MLB-only. No NFL scorer code is deleted: this is a surface/pipeline toggle, not a scoring change.
+  - UI: `ui/src/lib/sportUi.js` sets `SPORT_UI.nfl.enabled = false`, which hides the NFL switcher button (`Header.jsx`) and forces the board onto MLB. The sport-state default and `onSportChange` normalization in `ui/src/App.jsx` map any disabled/unavailable selection (NFL, and the hidden NBA board) to `mlb`.
+  - Server: `server/serve.mjs` runs the NFL slate spawn only when the environment has `NFL=1`; otherwise only the MLB pipeline (`fetch-slate.mjs`) is authoritative and `/api/status` reports solely on the MLB result.
+  - Re-enable next season by setting `SPORT_UI.nfl.enabled = true` (or removing the line) and launching with `NFL=1`. No scoring-model change is bundled.
+  - Rollback: restore the previous `SportSwitcher` two-button markup and the unconditional NFL spawn in `serve.mjs` (or just flip the two toggles above).
 
 ## NBA First Basket Engine
 
@@ -369,6 +395,15 @@ Authority: `fb-model/` layout (`ingest/`, `features/`, `model/`, `sim/`, `eval/`
 - **Pace source:** the current ESPN team-stat response omitted pace. Use official NBA `LeagueDashTeamStats` Advanced/PerGame pace rows, keyed by NBA team ID and normalized ESPN abbreviations. If the feed omits a team, pace is null; do not keep stale or default values. Pace remains descriptive and does not change first-basket probabilities.
 - **Opening-shot tempo source:** PBP Stats `get-shots/nba` supplies game-dated first-quarter attempts and possession start/shot clocks. The mean elapsed seconds for the first shot across team possessions 1 and 2 remains shadow-only. Transient request retries and failed-team diagnostics are logged; provider HTTP 503 responses remain unavailable data. A read-only live check returned pace for all 30 NBA teams, but opening history for only 7 of 14 teams on the seven-game scoreboard; the rest returned 503.
 - **Date-ordered tempo replay:** `fb-model/eval/evaluate_opening_tempo_replay.mjs` evaluated 2,787 games from Nov. 1, 2024 to Oct. 30, 2026 using strictly prior PBP Stats rows, with same-day outcomes held out from same-day predictions. Tempo qualified in 1,436 games (51.5%); the faster-tempo team scored first in 47.98%, with a mean tempo gap of 2.10 seconds. A regularized walk-forward logistic residual adjustment did not improve team-first or player probability scores: v6 team-first log loss changed 0.688323 to 0.688330 and Brier 0.247597 to 0.247600; v7 changed 0.688274 to 0.688281 and 0.247573 to 0.247576. Keep tempo shadow-only. Full results: `fb-model/data/opening-tempo-historical-eval-2024-11-through-2026-10.json`.
+
+### NBA First-Basket Historical Replay Evidence (2026-10-30)
+
+- **Purpose:** `fb-model/eval/replay_historical_pbp.mjs` replays PBP-derived first-basket records through the v6 vs. v7 player-probability models to check whether v7's opening-role blend (L5/L10 conditioned on the confirmed starters) is a measurable improvement over v6. Two archived slices were audited for this decision rather than re-running a full multi-season replay.
+- **Metric contract disclaimer:** the replay `versionMetrics` are **pick-level, player-probability proper scores** (multiclass log loss around 2.31 and Brier around 0.90 summed over ten candidates per game). They are a **different contract** from the production team-first baseline (v7 team-first log loss 0.688274 / Brier 0.247573). The replay numbers describe single-player pick resolution first and are not directly comparable to the team-first baseline and cannot promote or demote against it.
+- **Two-season slice (Nov. 2024 - Nov. 2026, 2,713 fetched / 2,642 scored, 0.99962 starter coverage):** v7 top-1 rate 0.13740 vs. v6 0.13550 (+0.19pp) and v7 top-3 rate 0.36752 vs. v6 0.35731 (+1.02pp), but v7 proper scores are slightly **worse** (log loss 2.31944 vs. 2.31362; multiclass Brier 0.90254 vs. 0.90159).
+- **Nov-2024 slice (293 fetched / 222 scored, 0.99550 coverage):** v7 is **worse on every headline** (top-1 rate 0.11261 vs. v6 0.12162; top-3 rate 0.31982 vs. v6 0.33333; log loss 2.30976 vs. 2.30512; multiclass Brier 0.90166 vs. 0.90057). No v7 lift on the smaller sample.
+- **Verdict:** across two independent date-ordered slices the v7 opening-role blend does **not** consistently beat v6's proper scores on the pick-level contract; the +0.19pp top-1 lift in the two-season slice does not survive to a better calibration result and is the kind of marginal/anecdotal lift this record forbids promoting. The shipped v7 (already the production team-first best with its own separate prospective evidence gate) **remains as-is**. No new promotion, no rollback, `nba-first-basket-v7` is unchanged. Caveats acknowledged: the replay is a lineup-conditioned retrospective that uses the confirmed actual starters, not a full pregame availability replay, so it is not a substitute for prospective, date-ordered production outcomes.
+- **Rollback / reversal:** no engine or data change shipped; this entry is a documentation-only decision record. To revisit, re-run `replay_historical_pbp.mjs` as a strictly prior-only pregame-conditioned replay and report pick-level and team-first metrics side by side.
 
 ## Required proof for a production model change
 

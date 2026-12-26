@@ -125,17 +125,20 @@ function hotBatScore(season, recent) {
 }
 
 /**
- * Graduated cold bat penalty (0 to 18 points).
+ * Graduated cold bat penalty (0 to 24 points).
  *
  * Uses the sharper window (7-game when available, else 15-game) to catch current
  * slumps quickly. Returns a scaled penalty rather than a binary flag:
- *   mild slump (ISO 40–60% below baseline) → -5 to -10
- *   deep slump (ISO > 60% below baseline)  → -12 to -18
+ *   mild slump (ISO 40–60% below baseline) → -5 to -13
+ *   deep slump (ISO > 60% below baseline)  → -13 to -20  (deep tail ramps to ~20)
+ *
+ * The light/moderate curve (up to depth 0.65) is unchanged and well-calibrated;
+ * only the deepest collapses get extra separation (see VALIDATED note below).
  *
  * Requires BOTH ISO and batting average suppression to avoid penalising batters
  * who are simply seeing tough pitching (which suppresses avg but not always power).
  */
-function coldBatPenalty(season, recent15, recent7) {
+export function coldBatPenalty(season, recent15, recent7) {
   const window = (recent7?.ab ?? 0) >= 12 ? recent7 : recent15;
   if (!window?.ab || window.ab < 12) return 0;
   const sISO = computeISO(season);
@@ -145,9 +148,20 @@ function coldBatPenalty(season, recent15, recent7) {
   const avgDrop   = (season.avg || 0) - (window.avg || 0);
   // Both must be depressed; avg drop of 0.055+ confirms the contact quality has fallen too
   if (isoRatio >= 0.60 || avgDrop < 0.040) return 0;
-  // Scale: deeper hole = larger penalty, capped at 18
+  // Scale: deeper hole = larger penalty. Light/moderate slumps (depth <= 0.65)
+  // keep the historical curve (5 + depth*13, capped 18) UNCHANGED so the
+  // already-well-calibrated mild-slump behavior is preserved. The DEEP-SLUMP
+  // TAIL (depth > 0.65) ramps extra penalty toward a 24-pt ceiling.
+  // VALIDATED 2026-12-26 on the freshest 35-day / 8264 reconciled-bat audit
+  // (`npm run lab:audit`): cold holders are under-separated ONLY in the worst
+  // ISO-suppression tier — SKIP within-grade -3.3 pts (n326) vs grademates —
+  // while PRIME / STRONG / LEAN stay ~flat, and hot (within-SKIP +22.6) lift
+  // intact. The extra separation is therefore restricted to genuine power
+  // collapses instead of blanket-inflating mild cold.
   const depth = Math.max(0, 0.60 - isoRatio) / 0.60;  // 0 at boundary, 1 if ISO → 0
-  return Math.min(18, Math.round(5 + depth * 13));
+  let penalty = 5 + Math.min(depth, 0.65) * 13;       // unchanged up to depth 0.65
+  if (depth > 0.65) penalty += (depth - 0.65) * 18;   // +0 at 0.65 ... ~+6.3 at depth 1
+  return Math.min(24, Math.round(penalty));           // worst case ~20 at total collapse
 }
 
 /**
